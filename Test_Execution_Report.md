@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Run in | Postman Desktop 12.42.3, Collection Runner |
-| Date | 23 December 2026, 16:32 (UTC+5:30) |
+| Date | 23 December 2026, 18:00 (UTC+5:30) |
 | Environment | QA_Environment, `https://api.practicesoftwaretesting.com` |
 | Iterations | 1 |
 | Requests in the collection | 54 |
@@ -12,8 +12,8 @@
 | **Failed** | **5** |
 | Skipped | 0 |
 | Script errors | 0 |
-| Duration | 23.3 s |
-| Average response time | 232 ms |
+| Duration | 23.6 s |
+| Average response time | 244 ms |
 
 The five failures come from four API defects. None comes from a script or setup problem. The exported files were then run with Newman and gave the same totals and the same five failures.
 
@@ -78,5 +78,6 @@ The first 45 scenarios were reviewed against the API's OpenAPI documentation and
 ## Limits of this testing
 
 - Toolshop is a shared public site, so its data and behaviour can change between runs.
+- Not covered yet: the documented 20-character last name limit, token refresh, product search and password change.
 - Admin features are tested only for refusing a customer. No admin account was used.
 - Each full run leaves four throwaway users with made-up `example.com` addresses and one small cart on the site.
