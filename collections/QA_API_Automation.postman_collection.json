@@ -1,0 +1,3597 @@
+{
+  "info": {
+    "_postman_id": "078c45ea-15a7-4127-b0fb-e671218dbb35",
+    "name": "QA_API_Automation",
+    "description": "Automated functional tests for the Toolshop practice API (https://github.com/testsmith-io/practice-software-testing).\n\n**Before running:** select QA_Environment. Only `base_url` has to be filled in; the test user, password and token are generated for each session.\n\n**Expected failures:** five assertions, caused by API defects DEF-01 (BVA-08), DEF-02 (BVA-09), DEF-03 (VAL-05) and DEF-04 (USR-08, two assertions).\n\nToolshop is a shared public site. Never enter real personal data.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_exporter_id": "44475154"
+  },
+  "item": [
+    {
+      "name": "Authentication Testing",
+      "item": [
+        {
+          "name": "AUTH-01 Login with valid credentials returns a JWT",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "",
+                  "pm.test(\"Body matches the token schema\", () => {",
+                  "    pm.response.to.have.jsonSchema({",
+                  "        type: \"object\",",
+                  "        required: [\"access_token\", \"token_type\", \"expires_in\"],",
+                  "        properties: {",
+                  "            access_token: { type: \"string\", pattern: \"^[^.]+\\\\.[^.]+\\\\.[^.]+$\" },",
+                  "            token_type: { const: \"bearer\" },",
+                  "            expires_in: { type: \"integer\", minimum: 1 }",
+                  "        }",
+                  "    });",
+                  "});",
+                  "",
+                  "pm.test(\"Token belongs to this user and expires when stated\", () => {",
+                  "    const part = body.access_token.split(\".\")[1].replace(/-/g, \"+\").replace(/_/g, \"/\");",
+                  "    const claims = JSON.parse(CryptoJS.enc.Base64.parse(part.padEnd(Math.ceil(part.length / 4) * 4, \"=\")).toString(CryptoJS.enc.Utf8));",
+                  "    pm.expect(claims.sub).to.equal(pm.environment.get(\"user_id\"));",
+                  "    pm.expect(claims.exp - claims.iat).to.equal(body.expires_in);",
+                  "});",
+                  "",
+                  "// Reuse this token in later requests.",
+                  "if (pm.response.code === 200) {",
+                  "    pm.environment.set(\"access_token\", body.access_token);",
+                  "    pm.collectionVariables.set(\"token_expires_at\", Date.now() + body.expires_in * 1000);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{test_email}}\",\n  \"password\": \"{{test_password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/users/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users",
+                "login"
+              ]
+            },
+            "description": "**Purpose:** a registered user can log in.\n\n**Expected:** 200 with a bearer token whose subject is this user and whose lifetime matches `expires_in`."
+          },
+          "response": []
+        },
+        {
+          "name": "AUTH-02 Login with wrong password is rejected",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 401\", () => pm.response.to.have.status(401));",
+                  "const body = pm.response.json();",
+                  "",
+                  "pm.test(\"Error is generic and contains no token\", () => {",
+                  "    pm.expect(body).to.deep.equal({ error: \"Unauthorized\" });",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{test_email}}\",\n  \"password\": \"wrong-password\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/users/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users",
+                "login"
+              ]
+            },
+            "description": "**Purpose:** a wrong password never yields a token, and the message does not say which field was wrong.\n\n**Expected:** 401."
+          },
+          "response": []
+        },
+        {
+          "name": "AUTH-03 Login without a password is rejected",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 401\", () => pm.response.to.have.status(401));",
+                  "const body = pm.response.json();",
+                  "",
+                  "pm.test(\"Error says the login request is invalid\", () => {",
+                  "    pm.expect(body).to.deep.equal({ error: \"Invalid login request\" });",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{test_email}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/users/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users",
+                "login"
+              ]
+            },
+            "description": "**Purpose:** missing parameter at login.\n\n**Expected:** 401 with \"Invalid login request\" (read from the published source)."
+          },
+          "response": []
+        },
+        {
+          "name": "AUTH-04 Profile without a token is refused",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 401\", () => pm.response.to.have.status(401));",
+                  "const body = pm.response.json();",
+                  "",
+                  "pm.test(\"Only an Unauthorized message is returned\", () => {",
+                  "    pm.expect(body).to.deep.equal({ message: \"Unauthorized\" });",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/users/me",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users",
+                "me"
+              ]
+            },
+            "description": "**Purpose:** protected data needs authentication.\n\n**Expected:** 401 and no user data."
+          },
+          "response": []
+        },
+        {
+          "name": "AUTH-05 Profile with an invalid token is refused",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 401\", () => pm.response.to.have.status(401));",
+                  "const body = pm.response.json();",
+                  "",
+                  "pm.test(\"Only an Unauthorized message is returned\", () => {",
+                  "    pm.expect(body).to.deep.equal({ message: \"Unauthorized\" });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{invalid_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/users/me",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users",
+                "me"
+              ]
+            },
+            "description": "**Purpose:** a made-up token is not trusted.\n\n**Expected:** 401 and no user data."
+          },
+          "response": []
+        },
+        {
+          "name": "AUTH-06 Customer cannot list all users (admin only)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 403\", () => pm.response.to.have.status(403));",
+                  "const body = pm.response.json();",
+                  "",
+                  "pm.test(\"Only a Forbidden message is returned\", () => {",
+                  "    pm.expect(body).to.deep.equal({ message: \"Forbidden\" });",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/users",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users"
+              ]
+            },
+            "description": "**Purpose:** authorization, not only authentication. The token is valid but the role is not admin.\n\n**Expected:** 403 and no user list."
+          },
+          "response": []
+        },
+        {
+          "name": "AUTH-07 Logout makes the token unusable",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "// Log in separately to get a token that is safe to invalidate.",
+                  "pm.sendRequest({",
+                  "    url: pm.environment.get(\"base_url\") + \"/users/login\",",
+                  "    method: \"POST\",",
+                  "    header: { \"Content-Type\": \"application/json\", \"Accept\": \"application/json\" },",
+                  "    body: { mode: \"raw\", raw: JSON.stringify({ email: pm.environment.get(\"test_email\"), password: pm.environment.get(\"test_password\") }) }",
+                  "}, (err, res) => pm.variables.set(\"logout_token\", res.json().access_token));"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "",
+                  "pm.test(\"Logout is confirmed\", () => pm.expect(body.message).to.equal(\"Successfully logged out\"));",
+                  "",
+                  "pm.test(\"The same token is refused afterwards\", (done) => {",
+                  "    pm.sendRequest({",
+                  "        url: pm.environment.get(\"base_url\") + \"/users/me\",",
+                  "        header: { Accept: \"application/json\", Authorization: `Bearer ${pm.variables.get(\"logout_token\")}` }",
+                  "    }, (err, res) => {",
+                  "        try { pm.expect(res.code).to.equal(401); done(); } catch (e) { done(e); }",
+                  "    });",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{logout_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/users/logout",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users",
+                "logout"
+              ]
+            },
+            "description": "**Purpose:** a logged-out token must stop working. Uses its own token so other requests keep theirs.\n\n**Expected:** 200, then 401 when the same token is used again."
+          },
+          "response": []
+        },
+        {
+          "name": "AUTH-08 Account locks after three failed logins",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "const base = pm.environment.get(\"base_url\");",
+                  "const email = `qa.lock.${Date.now()}@example.com`;",
+                  "const password = pm.environment.get(\"test_password\");",
+                  "pm.variables.set(\"lock_email\", email);",
+                  "const post = (path, payload, next) => pm.sendRequest({",
+                  "    url: base + path, method: \"POST\",",
+                  "    header: { \"Content-Type\": \"application/json\", \"Accept\": \"application/json\" },",
+                  "    body: { mode: \"raw\", raw: JSON.stringify(payload) }",
+                  "}, (err, res) => next(res));",
+                  "const failLogin = (left) => { if (left > 0) { post(\"/users/login\", { email, password: \"wrong\" }, () => failLogin(left - 1)); } };",
+                  "post(\"/users/register\", { first_name: \"QA\", last_name: \"Lock\", email, password }, () => failLogin(3));"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 423\", () => pm.response.to.have.status(423));",
+                  "const body = pm.response.json();",
+                  "",
+                  "pm.test(\"Message explains the lock and no token is returned\", () => {",
+                  "    pm.expect(body.error).to.include(\"Account locked\");",
+                  "    pm.expect(body).to.not.have.property(\"access_token\");",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{lock_email}}\",\n  \"password\": \"{{test_password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/users/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users",
+                "login"
+              ]
+            },
+            "description": "**Purpose:** brute-force protection. Setup registers a separate throwaway user and fails its login three times; this request then uses the CORRECT password.\n\n**Expected:** 423 Locked."
+          },
+          "response": []
+        }
+      ],
+      "description": "Login, token handling, authorization by role, logout and account lockout."
+    },
+    {
+      "name": "User Management",
+      "item": [
+        {
+          "name": "USR-01 Register a user with unique data",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "pm.variables.set(\"new_email\", `qa.new.${Date.now()}@example.com`);"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 201\", () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "const userSchema = {",
+                  "  type: \"object\",",
+                  "  required: [\"id\", \"first_name\", \"last_name\", \"email\", \"created_at\", \"address\"],",
+                  "  properties: {",
+                  "    id: { type: \"string\", minLength: 26, maxLength: 26 },",
+                  "    first_name: { type: \"string\" },",
+                  "    last_name: { type: \"string\" },",
+                  "    email: { type: \"string\" },",
+                  "    phone: { type: [\"string\", \"null\"] },",
+                  "    dob: { type: [\"string\", \"null\"] },",
+                  "    totp_enabled: { type: \"boolean\" },",
+                  "    created_at: { type: \"string\" },",
+                  "    address: { type: \"object\", required: [\"street\", \"city\", \"state\", \"country\", \"postal_code\"] }",
+                  "  }",
+                  "};",
+                  "",
+                  "pm.test(\"Body matches the user schema\", () => pm.response.to.have.jsonSchema(userSchema));",
+                  "",
+                  "pm.test(\"Returned values equal the submitted values\", () => {",
+                  "    const sent = JSON.parse(pm.variables.replaceIn(pm.request.body.raw));",
+                  "    pm.expect(body.email).to.equal(sent.email);",
+                  "    pm.expect(body.first_name).to.equal(sent.first_name);",
+                  "    pm.expect(body.address.city).to.equal(sent.address.city);",
+                  "});",
+                  "",
+                  "pm.test(\"Password and role are not exposed\", () => {",
+                  "    pm.expect(body).to.not.have.any.keys(\"password\", \"role\");",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"first_name\": \"New\",\n  \"last_name\": \"Customer\",\n  \"dob\": \"1995-06-15\",\n  \"email\": \"{{new_email}}\",\n  \"password\": \"{{test_password}}\",\n  \"address\": {\n    \"street\": \"Test Street 2\",\n    \"city\": \"Testville\",\n    \"state\": \"Test\",\n    \"country\": \"Testland\",\n    \"postal_code\": \"12345\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/users/register",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users",
+                "register"
+              ]
+            },
+            "description": "**Purpose:** registration works and never returns the password. Email is generated for each run.\n\n**Expected:** 201 with the saved profile."
+          },
+          "response": []
+        },
+        {
+          "name": "USR-02 Get my own profile",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "const userSchema = {",
+                  "  type: \"object\",",
+                  "  required: [\"id\", \"first_name\", \"last_name\", \"email\", \"created_at\", \"address\"],",
+                  "  properties: {",
+                  "    id: { type: \"string\", minLength: 26, maxLength: 26 },",
+                  "    first_name: { type: \"string\" },",
+                  "    last_name: { type: \"string\" },",
+                  "    email: { type: \"string\" },",
+                  "    phone: { type: [\"string\", \"null\"] },",
+                  "    dob: { type: [\"string\", \"null\"] },",
+                  "    totp_enabled: { type: \"boolean\" },",
+                  "    created_at: { type: \"string\" },",
+                  "    address: { type: \"object\", required: [\"street\", \"city\", \"state\", \"country\", \"postal_code\"] }",
+                  "  }",
+                  "};",
+                  "",
+                  "pm.test(\"Body matches the user schema\", () => pm.response.to.have.jsonSchema(userSchema));",
+                  "",
+                  "pm.test(\"Profile is the logged-in user\", () => {",
+                  "    pm.expect(body.id).to.equal(pm.environment.get(\"user_id\"));",
+                  "    pm.expect(body.email).to.equal(pm.environment.get(\"test_email\"));",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/users/me",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users",
+                "me"
+              ]
+            },
+            "description": "**Purpose:** the token identifies the right user, and optional fields may be null.\n\n**Expected:** 200 with the user from setup."
+          },
+          "response": []
+        },
+        {
+          "name": "USR-03 PATCH changes only the first name",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "pm.variables.set(\"patched_name\", `Patched${Date.now()}`);"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "",
+                  "pm.test(\"Update reports success\", () => pm.expect(body).to.deep.equal({ success: true }));",
+                  "",
+                  "pm.test(\"Change is saved and other fields are kept\", (done) => {",
+                  "    pm.sendRequest({",
+                  "        url: pm.variables.replaceIn(\"{{base_url}}/users/{{user_id}}\"),",
+                  "        header: { Accept: \"application/json\", Authorization: `Bearer ${pm.environment.get(\"access_token\")}` }",
+                  "    }, (err, res) => {",
+                  "        try {",
+                  "            pm.expect(err).to.equal(null);",
+                  "            pm.expect(res.json().first_name).to.equal(pm.variables.get(\"patched_name\"));",
+                  "            pm.expect(res.json().email).to.equal(pm.environment.get(\"test_email\"));",
+                  "            pm.expect(res.json().last_name).to.be.a(\"string\").and.not.empty;",
+                  "            done();",
+                  "        } catch (e) { done(e); }",
+                  "    });",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"first_name\": \"{{patched_name}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/users/{{user_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users",
+                "{{user_id}}"
+              ]
+            },
+            "description": "**Purpose:** a partial update keeps the other fields, and is really saved.\n\n**Expected:** 200, then a GET shows the new first name and the same email."
+          },
+          "response": []
+        },
+        {
+          "name": "USR-04 PUT replaces the profile",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "",
+                  "pm.test(\"Update reports success\", () => pm.expect(body).to.deep.equal({ success: true }));",
+                  "",
+                  "pm.test(\"Every new value is saved\", (done) => {",
+                  "    pm.sendRequest({",
+                  "        url: pm.variables.replaceIn(\"{{base_url}}/users/{{user_id}}\"),",
+                  "        header: { Accept: \"application/json\", Authorization: `Bearer ${pm.environment.get(\"access_token\")}` }",
+                  "    }, (err, res) => {",
+                  "        try {",
+                  "            pm.expect(err).to.equal(null);",
+                  "            const user = res.json();",
+                  "            pm.expect(user.first_name).to.equal(\"Updated\");",
+                  "            pm.expect(user.last_name).to.equal(\"Customer\");",
+                  "            pm.expect(user.dob).to.equal(\"1991-02-03\");",
+                  "            pm.expect(user.address.city).to.equal(\"New City\");",
+                  "            done();",
+                  "        } catch (e) { done(e); }",
+                  "    });",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"first_name\": \"Updated\",\n  \"last_name\": \"Customer\",\n  \"email\": \"{{test_email}}\",\n  \"dob\": \"1991-02-03\",\n  \"address\": {\n    \"street\": \"New Street 9\",\n    \"city\": \"New City\",\n    \"state\": \"Test\",\n    \"country\": \"Testland\",\n    \"postal_code\": \"54321\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/users/{{user_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users",
+                "{{user_id}}"
+              ]
+            },
+            "description": "**Purpose:** a full update is saved.\n\n**Expected:** 200, then a GET shows every new value."
+          },
+          "response": []
+        },
+        {
+          "name": "USR-05 Another user's profile is not readable",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "// A second throwaway user, so access to someone else's data can be tested safely.",
+                  "if (!pm.collectionVariables.get(\"other_user_id\")) {",
+                  "    const email = `qa.other.${Date.now()}@example.com`;",
+                  "    pm.sendRequest({",
+                  "        url: pm.environment.get(\"base_url\") + \"/users/register\",",
+                  "        method: \"POST\",",
+                  "        header: { \"Content-Type\": \"application/json\", \"Accept\": \"application/json\" },",
+                  "        body: { mode: \"raw\", raw: JSON.stringify({ first_name: \"QA\", last_name: \"Other\", email, password: pm.environment.get(\"test_password\") }) }",
+                  "    }, (err, res) => {",
+                  "        if (err || res.code !== 201) { throw new Error(\"Second user setup failed\"); }",
+                  "        pm.collectionVariables.set(\"other_user_id\", res.json().id);",
+                  "        pm.collectionVariables.set(\"other_user_email\", email);",
+                  "    });",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 404\", () => pm.response.to.have.status(404));",
+                  "const body = pm.response.json();",
+                  "",
+                  "pm.test(\"Access is refused and no profile data is returned\", () => {",
+                  "    pm.expect(body).to.deep.equal({ error: \"You are not authorized to view this user.\" });",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/users/{{other_user_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users",
+                "{{other_user_id}}"
+              ]
+            },
+            "description": "**Purpose:** a customer cannot read a profile that is not theirs. The ID belongs to a second user registered in setup, so the profile really exists.\n\n**Expected:** 404 with an authorization message. Toolshop uses 404 here, not 403."
+          },
+          "response": []
+        },
+        {
+          "name": "USR-06 Another user's profile cannot be changed",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "// A second throwaway user, so access to someone else's data can be tested safely.",
+                  "if (!pm.collectionVariables.get(\"other_user_id\")) {",
+                  "    const email = `qa.other.${Date.now()}@example.com`;",
+                  "    pm.sendRequest({",
+                  "        url: pm.environment.get(\"base_url\") + \"/users/register\",",
+                  "        method: \"POST\",",
+                  "        header: { \"Content-Type\": \"application/json\", \"Accept\": \"application/json\" },",
+                  "        body: { mode: \"raw\", raw: JSON.stringify({ first_name: \"QA\", last_name: \"Other\", email, password: pm.environment.get(\"test_password\") }) }",
+                  "    }, (err, res) => {",
+                  "        if (err || res.code !== 201) { throw new Error(\"Second user setup failed\"); }",
+                  "        pm.collectionVariables.set(\"other_user_id\", res.json().id);",
+                  "        pm.collectionVariables.set(\"other_user_email\", email);",
+                  "    });",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 403\", () => pm.response.to.have.status(403));",
+                  "const body = pm.response.json();",
+                  "",
+                  "pm.test(\"Message explains that only own data can be updated\", () => {",
+                  "    pm.expect(body).to.deep.equal({ error: \"You can only update your own data.\" });",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"first_name\": \"Intruder\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/users/{{other_user_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users",
+                "{{other_user_id}}"
+              ]
+            },
+            "description": "**Purpose:** a customer cannot edit a profile that is not theirs. The target is a second throwaway user.\n\n**Expected:** 403."
+          },
+          "response": []
+        },
+        {
+          "name": "USR-07 Customer cannot make themselves an admin",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 403\", () => pm.response.to.have.status(403));",
+                  "const body = pm.response.json();",
+                  "",
+                  "pm.test(\"Role change is refused\", () => {",
+                  "    pm.expect(body).to.deep.equal({ error: \"Only admins can update the role.\" });",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"first_name\": \"QA\",\n  \"last_name\": \"Tester\",\n  \"email\": \"{{test_email}}\",\n  \"address\": {\n    \"street\": \"Test Street 1\",\n    \"city\": \"Testville\",\n    \"country\": \"Testland\"\n  },\n  \"role\": \"admin\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/users/{{user_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users",
+                "{{user_id}}"
+              ]
+            },
+            "description": "**Purpose:** privilege escalation through an extra `role` field.\n\n**Expected:** 403."
+          },
+          "response": []
+        },
+        {
+          "name": "USR-08 Changing email to one already in use returns 409",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "// A second throwaway user, so access to someone else's data can be tested safely.",
+                  "if (!pm.collectionVariables.get(\"other_user_id\")) {",
+                  "    const email = `qa.other.${Date.now()}@example.com`;",
+                  "    pm.sendRequest({",
+                  "        url: pm.environment.get(\"base_url\") + \"/users/register\",",
+                  "        method: \"POST\",",
+                  "        header: { \"Content-Type\": \"application/json\", \"Accept\": \"application/json\" },",
+                  "        body: { mode: \"raw\", raw: JSON.stringify({ first_name: \"QA\", last_name: \"Other\", email, password: pm.environment.get(\"test_password\") }) }",
+                  "    }, (err, res) => {",
+                  "        if (err || res.code !== 201) { throw new Error(\"Second user setup failed\"); }",
+                  "        pm.collectionVariables.set(\"other_user_id\", res.json().id);",
+                  "        pm.collectionVariables.set(\"other_user_email\", email);",
+                  "    });",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 409\", () => pm.response.to.have.status(409));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{other_user_email}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/users/{{user_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users",
+                "{{user_id}}"
+              ]
+            },
+            "description": "**Purpose:** no duplicate emails through an update. The other email belongs to a second throwaway user.\n\n**Expected:** 409 Conflict, as documented for this endpoint.\n\n**Known API defect DEF-04:** the API answers 403 and returns the raw SQL statement and database details, so the status check and the shared leak check are expected to fail until the API is fixed."
+          },
+          "response": []
+        }
+      ],
+      "description": "Register, read and update a user. Deleting users is admin only, so it is covered by the access checks, not here."
+    },
+    {
+      "name": "CRUD Operations",
+      "item": [
+        {
+          "name": "CRUD-01 Create a cart",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 201\", () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "",
+                  "pm.test(\"A cart ID is returned\", () => pm.expect(body.id).to.be.a(\"string\").with.lengthOf(26));",
+                  "",
+                  "if (pm.response.code === 201) { pm.collectionVariables.set(\"cart_id\", body.id); }"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/carts",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "carts"
+              ]
+            },
+            "description": "**Expected:** 201 with a new cart ID, saved for the next steps."
+          },
+          "response": []
+        },
+        {
+          "name": "CRUD-02 Add two items to the cart",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "pm.sendRequest(pm.environment.get(\"base_url\") + \"/products?page=2\", (err, res) => {",
+                  "    // Thor Hammer is limited to one per cart, so it is skipped.",
+                  "    pm.collectionVariables.set(\"product_id\", res.json().data.find((p) => p.name !== \"Thor Hammer\").id);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "",
+                  "pm.test(\"Item is reported as added\", () => pm.expect(body.result).to.equal(\"item added or updated\"));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"product_id\": \"{{product_id}}\",\n  \"quantity\": 2\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/carts/{{cart_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "carts",
+                "{{cart_id}}"
+              ]
+            },
+            "description": "**Expected:** 200. The product ID is looked up live, not hardcoded."
+          },
+          "response": []
+        },
+        {
+          "name": "CRUD-03 Read the cart",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "",
+                  "pm.test(\"Body matches the cart schema\", () => {",
+                  "    pm.response.to.have.jsonSchema({",
+                  "        type: \"object\",",
+                  "        required: [\"id\", \"cart_items\"],",
+                  "        properties: {",
+                  "            id: { type: \"string\" },",
+                  "            cart_items: {",
+                  "                type: \"array\",",
+                  "                items: {",
+                  "                    type: \"object\",",
+                  "                    required: [\"id\", \"quantity\", \"cart_id\", \"product_id\", \"product\"],",
+                  "                    properties: { quantity: { type: \"integer\", minimum: 1 }, product: { type: \"object\", required: [\"id\", \"name\", \"price\"] } }",
+                  "                }",
+                  "            }",
+                  "        }",
+                  "    });",
+                  "});",
+                  "",
+                  "pm.test(\"Cart holds the added product with quantity 2\", () => {",
+                  "    pm.expect(body.id).to.equal(pm.collectionVariables.get(\"cart_id\"));",
+                  "    pm.expect(body.cart_items).to.have.lengthOf(1);",
+                  "    pm.expect(body.cart_items[0].product_id).to.equal(pm.collectionVariables.get(\"product_id\"));",
+                  "    pm.expect(body.cart_items[0].product.id).to.equal(body.cart_items[0].product_id);",
+                  "    pm.expect(body.cart_items[0].quantity).to.equal(2);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/carts/{{cart_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "carts",
+                "{{cart_id}}"
+              ]
+            },
+            "description": "**Expected:** 200 with exactly the item and quantity that were added."
+          },
+          "response": []
+        },
+        {
+          "name": "CRUD-04 Update the quantity",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 200\", () => pm.response.to.have.status(200));",
+                  "",
+                  "pm.test(\"New quantity is saved\", (done) => {",
+                  "    pm.sendRequest({",
+                  "        url: pm.variables.replaceIn(\"{{base_url}}/carts/{{cart_id}}\"),",
+                  "        header: { Accept: \"application/json\" }",
+                  "    }, (err, res) => {",
+                  "        try {",
+                  "            pm.expect(err).to.equal(null);",
+                  "            pm.expect(res.json().cart_items[0].quantity).to.equal(5);",
+                  "            done();",
+                  "        } catch (e) { done(e); }",
+                  "    });",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"product_id\": \"{{product_id}}\",\n  \"quantity\": 5\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/carts/{{cart_id}}/product/quantity",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "carts",
+                "{{cart_id}}",
+                "product",
+                "quantity"
+              ]
+            },
+            "description": "**Expected:** 200, then a GET shows quantity 5."
+          },
+          "response": []
+        },
+        {
+          "name": "CRUD-05 Remove the item",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 204\", () => pm.response.to.have.status(204));",
+                  "",
+                  "pm.test(\"Cart is now empty\", (done) => {",
+                  "    pm.sendRequest({",
+                  "        url: pm.variables.replaceIn(\"{{base_url}}/carts/{{cart_id}}\"),",
+                  "        header: { Accept: \"application/json\" }",
+                  "    }, (err, res) => {",
+                  "        try {",
+                  "            pm.expect(err).to.equal(null);",
+                  "            pm.expect(res.json().cart_items).to.be.an(\"array\").that.is.empty;",
+                  "            done();",
+                  "        } catch (e) { done(e); }",
+                  "    });",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/carts/{{cart_id}}/product/{{product_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "carts",
+                "{{cart_id}}",
+                "product",
+                "{{product_id}}"
+              ]
+            },
+            "description": "**Expected:** 204, then a GET shows an empty cart."
+          },
+          "response": []
+        },
+        {
+          "name": "CRUD-06 Delete the cart",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 204\", () => pm.response.to.have.status(204));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/carts/{{cart_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "carts",
+                "{{cart_id}}"
+              ]
+            },
+            "description": "**Expected:** 204 with no body."
+          },
+          "response": []
+        },
+        {
+          "name": "CRUD-07 Deleted cart can no longer be read",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 404\", () => pm.response.to.have.status(404));",
+                  "const body = pm.response.json();",
+                  "",
+                  "pm.test(\"Message says the item was not found\", () => pm.expect(body.message).to.equal(\"Requested item not found\"));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/carts/{{cart_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "carts",
+                "{{cart_id}}"
+              ]
+            },
+            "description": "**Purpose:** proves the deletion was real.\n\n**Expected:** 404."
+          },
+          "response": []
+        }
+      ],
+      "description": "One complete workflow on a cart: create, add, read, update, remove, delete, confirm deleted. Run this folder in order; each step uses the ID saved by the first."
+    },
+    {
+      "name": "Positive Test Scenarios",
+      "item": [
+        {
+          "name": "POS-01 List products with pagination",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "const productSchema = {",
+                  "  type: \"object\",",
+                  "  required: [\"id\", \"name\", \"price\", \"in_stock\", \"is_rental\", \"category\", \"brand\"],",
+                  "  properties: {",
+                  "    id: { type: \"string\" },",
+                  "    name: { type: \"string\", minLength: 1 },",
+                  "    price: { type: \"number\", minimum: 0 },",
+                  "    in_stock: { type: \"boolean\" },",
+                  "    is_rental: { type: \"boolean\" },",
+                  "    category: { type: \"object\", required: [\"id\", \"name\"] },",
+                  "    brand: { type: \"object\", required: [\"id\", \"name\"] }",
+                  "  }",
+                  "};",
+                  "",
+                  "pm.test(\"Every product matches the schema\", () => {",
+                  "    pm.response.to.have.jsonSchema({",
+                  "        type: \"object\",",
+                  "        required: [\"current_page\", \"data\", \"last_page\", \"per_page\", \"total\"],",
+                  "        properties: { data: { type: \"array\", minItems: 1, items: productSchema } }",
+                  "    });",
+                  "});",
+                  "",
+                  "pm.test(\"Pagination values are consistent\", () => {",
+                  "    pm.expect(body.current_page).to.equal(1);",
+                  "    pm.expect(body.data.length).to.equal(Math.min(body.per_page, body.total));",
+                  "    pm.expect(body.last_page).to.equal(Math.ceil(body.total / body.per_page));",
+                  "});",
+                  "",
+                  "pm.test(\"Product IDs are unique on the page\", () => {",
+                  "    pm.expect(new Set(body.data.map((p) => p.id)).size).to.equal(body.data.length);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/products?page=1",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "**Expected:** 200, valid products, and page numbers that agree with each other."
+          },
+          "response": []
+        },
+        {
+          "name": "POS-02 Get one product by ID",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "pm.sendRequest(pm.environment.get(\"base_url\") + \"/products?page=1\", (err, res) => {",
+                  "    const { id, name, price } = res.json().data[0];",
+                  "    pm.variables.set(\"catalogue_id\", id);",
+                  "    pm.variables.set(\"catalogue_product\", JSON.stringify({ id, name, price }));",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "const productSchema = {",
+                  "  type: \"object\",",
+                  "  required: [\"id\", \"name\", \"price\", \"in_stock\", \"is_rental\", \"category\", \"brand\"],",
+                  "  properties: {",
+                  "    id: { type: \"string\" },",
+                  "    name: { type: \"string\", minLength: 1 },",
+                  "    price: { type: \"number\", minimum: 0 },",
+                  "    in_stock: { type: \"boolean\" },",
+                  "    is_rental: { type: \"boolean\" },",
+                  "    category: { type: \"object\", required: [\"id\", \"name\"] },",
+                  "    brand: { type: \"object\", required: [\"id\", \"name\"] }",
+                  "  }",
+                  "};",
+                  "",
+                  "pm.test(\"Body matches the product schema\", () => pm.response.to.have.jsonSchema(productSchema));",
+                  "",
+                  "pm.test(\"Details agree with the product list\", () => {",
+                  "    const listed = JSON.parse(pm.variables.get(\"catalogue_product\"));",
+                  "    pm.expect(body.id).to.equal(listed.id);",
+                  "    pm.expect(body.name).to.equal(listed.name);",
+                  "    pm.expect(body.price).to.equal(listed.price);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/products/{{catalogue_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "products",
+                "{{catalogue_id}}"
+              ]
+            },
+            "description": "**Purpose:** the detail page agrees with the list. The ID and name come from a live list call.\n\n**Expected:** 200."
+          },
+          "response": []
+        },
+        {
+          "name": "POS-03 Filter products by price range",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "",
+                  "pm.test(\"Results exist and all prices are in range\", () => {",
+                  "    pm.expect(body.data).to.not.be.empty;",
+                  "    body.data.forEach((p) => pm.expect(p.price, p.name).to.be.within(10, 30));",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/products?between=price,10,30",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "between",
+                  "value": "price,10,30"
+                }
+              ]
+            },
+            "description": "**Expected:** 200, and every price is from 10 to 30."
+          },
+          "response": []
+        },
+        {
+          "name": "POS-04 Sort products by price",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "",
+                  "pm.test(\"Prices are in ascending order\", () => {",
+                  "    const prices = body.data.map((p) => p.price);",
+                  "    pm.expect(prices.length).to.be.above(1);",
+                  "    pm.expect(prices).to.deep.equal([...prices].sort((a, b) => a - b));",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/products?sort=price,asc",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "sort",
+                  "value": "price,asc"
+                }
+              ]
+            },
+            "description": "**Expected:** 200, cheapest first."
+          },
+          "response": []
+        },
+        {
+          "name": "POS-05 Page beyond the last returns an empty list",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"[OBSERVED] Status code is 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "",
+                  "pm.test(\"[OBSERVED] List is empty while the total stays correct\", () => {",
+                  "    pm.expect(body.data).to.be.an(\"array\").that.is.empty;",
+                  "    pm.expect(body.total).to.be.above(0);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/products?page=99999",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "99999"
+                }
+              ]
+            },
+            "description": "**Purpose:** edge case; an out-of-range page is an empty result, not an error.\n\n**Observation:** the documentation does not define this, so the current behaviour is recorded."
+          },
+          "response": []
+        }
+      ],
+      "description": "Public catalogue requests with valid input."
+    },
+    {
+      "name": "Negative Test Scenarios",
+      "item": [
+        {
+          "name": "NEG-01 Duplicate email cannot register",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 409\", () => pm.response.to.have.status(409));",
+                  "const body = pm.response.json();",
+                  "",
+                  "pm.test(\"Error names the duplicate email\", () => {",
+                  "    pm.expect(body.email).to.deep.equal([\"A customer with this email address already exists.\"]);",
+                  "});",
+                  "",
+                  "pm.test(\"No account is created\", () => pm.expect(body).to.not.have.property(\"id\"));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"first_name\": \"Duplicate\",\n  \"last_name\": \"User\",\n  \"email\": \"{{test_email}}\",\n  \"password\": \"{{test_password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/users/register",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users",
+                "register"
+              ]
+            },
+            "description": "**Purpose:** no duplicate records. The email belongs to the user created in setup.\n\n**Expected:** 409 Conflict."
+          },
+          "response": []
+        },
+        {
+          "name": "NEG-02 Product that does not exist",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 404\", () => pm.response.to.have.status(404));",
+                  "const body = pm.response.json();",
+                  "",
+                  "pm.test(\"Message says the item was not found\", () => pm.expect(body.message).to.equal(\"Requested item not found\"));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/products/does-not-exist",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "products",
+                "does-not-exist"
+              ]
+            },
+            "description": "**Expected:** 404 with a clear message."
+          },
+          "response": []
+        },
+        {
+          "name": "NEG-03 Unknown product cannot be added to a cart",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "// Own cart and product, so this request does not depend on another one.",
+                  "const base = pm.environment.get(\"base_url\");",
+                  "if (!pm.collectionVariables.get(\"shared_cart_id\")) {",
+                  "    pm.sendRequest(`${base}/products?page=2`, (e1, products) => {",
+                  "        const product = products.json().data.find((p) => p.name !== \"Thor Hammer\");",
+                  "        pm.collectionVariables.set(\"product_id\", product.id);",
+                  "        const json = { \"Content-Type\": \"application/json\", \"Accept\": \"application/json\" };",
+                  "        pm.sendRequest({ url: `${base}/carts`, method: \"POST\", header: json, body: { mode: \"raw\", raw: \"{}\" } }, (e2, cart) => {",
+                  "            const cartId = cart.json().id;",
+                  "            pm.collectionVariables.set(\"shared_cart_id\", cartId);",
+                  "            pm.sendRequest({",
+                  "                url: `${base}/carts/${cartId}`, method: \"POST\", header: json,",
+                  "                body: { mode: \"raw\", raw: JSON.stringify({ product_id: product.id, quantity: 2 }) }",
+                  "            }, (e3, res) => { if (e3 || res.code !== 200) { throw new Error(\"Cart setup failed\"); } });",
+                  "        });",
+                  "    });",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 422\", () => pm.response.to.have.status(422));",
+                  "const body = pm.response.json();",
+                  "",
+                  "pm.test(\"Only product_id is reported as invalid\", () => {",
+                  "    pm.expect(Object.keys(body.errors)).to.deep.equal([\"product_id\"]);",
+                  "    pm.expect(body.errors.product_id[0]).to.equal(\"The selected product id is invalid.\");",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"product_id\": \"does-not-exist\",\n  \"quantity\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/carts/{{shared_cart_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "carts",
+                "{{shared_cart_id}}"
+              ]
+            },
+            "description": "**Expected:** 422 that blames product_id only."
+          },
+          "response": []
+        },
+        {
+          "name": "NEG-04 Cart that does not exist cannot be updated",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "// Own cart and product, so this request does not depend on another one.",
+                  "const base = pm.environment.get(\"base_url\");",
+                  "if (!pm.collectionVariables.get(\"shared_cart_id\")) {",
+                  "    pm.sendRequest(`${base}/products?page=2`, (e1, products) => {",
+                  "        const product = products.json().data.find((p) => p.name !== \"Thor Hammer\");",
+                  "        pm.collectionVariables.set(\"product_id\", product.id);",
+                  "        const json = { \"Content-Type\": \"application/json\", \"Accept\": \"application/json\" };",
+                  "        pm.sendRequest({ url: `${base}/carts`, method: \"POST\", header: json, body: { mode: \"raw\", raw: \"{}\" } }, (e2, cart) => {",
+                  "            const cartId = cart.json().id;",
+                  "            pm.collectionVariables.set(\"shared_cart_id\", cartId);",
+                  "            pm.sendRequest({",
+                  "                url: `${base}/carts/${cartId}`, method: \"POST\", header: json,",
+                  "                body: { mode: \"raw\", raw: JSON.stringify({ product_id: product.id, quantity: 2 }) }",
+                  "            }, (e3, res) => { if (e3 || res.code !== 200) { throw new Error(\"Cart setup failed\"); } });",
+                  "        });",
+                  "    });",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 404\", () => pm.response.to.have.status(404));",
+                  "const body = pm.response.json();",
+                  "",
+                  "pm.test(\"Message says the cart does not exist\", () => pm.expect(body.message).to.equal(\"Cart doesn't exist\"));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"product_id\": \"{{product_id}}\",\n  \"quantity\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/carts/does-not-exist/product/quantity",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "carts",
+                "does-not-exist",
+                "product",
+                "quantity"
+              ]
+            },
+            "description": "**Expected:** 404 with a clear message."
+          },
+          "response": []
+        },
+        {
+          "name": "NEG-05 Cart that does not exist cannot be deleted",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 404\", () => pm.response.to.have.status(404));",
+                  "const body = pm.response.json();",
+                  "",
+                  "pm.test(\"Message says the cart does not exist\", () => pm.expect(body.message).to.match(/cart.*exist/i));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/carts/does-not-exist",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "carts",
+                "does-not-exist"
+              ]
+            },
+            "description": "**Expected:** 404 with a message."
+          },
+          "response": []
+        }
+      ],
+      "description": "Well-formed requests that must be refused."
+    },
+    {
+      "name": "Boundary Value Testing",
+      "item": [
+        {
+          "name": "BVA-01 Quantity 0 is rejected",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "// Own cart and product, so this request does not depend on another one.",
+                  "const base = pm.environment.get(\"base_url\");",
+                  "if (!pm.collectionVariables.get(\"shared_cart_id\")) {",
+                  "    pm.sendRequest(`${base}/products?page=2`, (e1, products) => {",
+                  "        const product = products.json().data.find((p) => p.name !== \"Thor Hammer\");",
+                  "        pm.collectionVariables.set(\"product_id\", product.id);",
+                  "        const json = { \"Content-Type\": \"application/json\", \"Accept\": \"application/json\" };",
+                  "        pm.sendRequest({ url: `${base}/carts`, method: \"POST\", header: json, body: { mode: \"raw\", raw: \"{}\" } }, (e2, cart) => {",
+                  "            const cartId = cart.json().id;",
+                  "            pm.collectionVariables.set(\"shared_cart_id\", cartId);",
+                  "            pm.sendRequest({",
+                  "                url: `${base}/carts/${cartId}`, method: \"POST\", header: json,",
+                  "                body: { mode: \"raw\", raw: JSON.stringify({ product_id: product.id, quantity: 2 }) }",
+                  "            }, (e3, res) => { if (e3 || res.code !== 200) { throw new Error(\"Cart setup failed\"); } });",
+                  "        });",
+                  "    });",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 422\", () => pm.response.to.have.status(422));",
+                  "const body = pm.response.json();",
+                  "",
+                  "pm.test(\"Error explains the limit\", () => pm.expect(body.errors.quantity[0]).to.include(\"must be at least 1\"));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"product_id\": \"{{product_id}}\",\n  \"quantity\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/carts/{{shared_cart_id}}/product/quantity",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "carts",
+                "{{shared_cart_id}}",
+                "product",
+                "quantity"
+              ]
+            },
+            "description": "**Limit:** 1 to 99 (from the source code). **Value:** 0.\n\n**Expected:** 422."
+          },
+          "response": []
+        },
+        {
+          "name": "BVA-02 Quantity 1 is accepted",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "// Own cart and product, so this request does not depend on another one.",
+                  "const base = pm.environment.get(\"base_url\");",
+                  "if (!pm.collectionVariables.get(\"shared_cart_id\")) {",
+                  "    pm.sendRequest(`${base}/products?page=2`, (e1, products) => {",
+                  "        const product = products.json().data.find((p) => p.name !== \"Thor Hammer\");",
+                  "        pm.collectionVariables.set(\"product_id\", product.id);",
+                  "        const json = { \"Content-Type\": \"application/json\", \"Accept\": \"application/json\" };",
+                  "        pm.sendRequest({ url: `${base}/carts`, method: \"POST\", header: json, body: { mode: \"raw\", raw: \"{}\" } }, (e2, cart) => {",
+                  "            const cartId = cart.json().id;",
+                  "            pm.collectionVariables.set(\"shared_cart_id\", cartId);",
+                  "            pm.sendRequest({",
+                  "                url: `${base}/carts/${cartId}`, method: \"POST\", header: json,",
+                  "                body: { mode: \"raw\", raw: JSON.stringify({ product_id: product.id, quantity: 2 }) }",
+                  "            }, (e3, res) => { if (e3 || res.code !== 200) { throw new Error(\"Cart setup failed\"); } });",
+                  "        });",
+                  "    });",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 200\", () => pm.response.to.have.status(200));",
+                  "",
+                  "pm.test(\"Quantity 1 is saved\", (done) => {",
+                  "    pm.sendRequest({",
+                  "        url: pm.variables.replaceIn(\"{{base_url}}/carts/{{shared_cart_id}}\"),",
+                  "        header: { Accept: \"application/json\" }",
+                  "    }, (err, res) => {",
+                  "        try {",
+                  "            pm.expect(err).to.equal(null);",
+                  "            pm.expect(res.json().cart_items[0].quantity).to.equal(1);",
+                  "            done();",
+                  "        } catch (e) { done(e); }",
+                  "    });",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"product_id\": \"{{product_id}}\",\n  \"quantity\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/carts/{{shared_cart_id}}/product/quantity",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "carts",
+                "{{shared_cart_id}}",
+                "product",
+                "quantity"
+              ]
+            },
+            "description": "**Limit:** 1 to 99 (from the source code). **Value:** 1.\n\n**Expected:** 200, and the new quantity is saved."
+          },
+          "response": []
+        },
+        {
+          "name": "BVA-03 Quantity 99 is accepted",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "// Own cart and product, so this request does not depend on another one.",
+                  "const base = pm.environment.get(\"base_url\");",
+                  "if (!pm.collectionVariables.get(\"shared_cart_id\")) {",
+                  "    pm.sendRequest(`${base}/products?page=2`, (e1, products) => {",
+                  "        const product = products.json().data.find((p) => p.name !== \"Thor Hammer\");",
+                  "        pm.collectionVariables.set(\"product_id\", product.id);",
+                  "        const json = { \"Content-Type\": \"application/json\", \"Accept\": \"application/json\" };",
+                  "        pm.sendRequest({ url: `${base}/carts`, method: \"POST\", header: json, body: { mode: \"raw\", raw: \"{}\" } }, (e2, cart) => {",
+                  "            const cartId = cart.json().id;",
+                  "            pm.collectionVariables.set(\"shared_cart_id\", cartId);",
+                  "            pm.sendRequest({",
+                  "                url: `${base}/carts/${cartId}`, method: \"POST\", header: json,",
+                  "                body: { mode: \"raw\", raw: JSON.stringify({ product_id: product.id, quantity: 2 }) }",
+                  "            }, (e3, res) => { if (e3 || res.code !== 200) { throw new Error(\"Cart setup failed\"); } });",
+                  "        });",
+                  "    });",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 200\", () => pm.response.to.have.status(200));",
+                  "",
+                  "pm.test(\"Quantity 99 is saved\", (done) => {",
+                  "    pm.sendRequest({",
+                  "        url: pm.variables.replaceIn(\"{{base_url}}/carts/{{shared_cart_id}}\"),",
+                  "        header: { Accept: \"application/json\" }",
+                  "    }, (err, res) => {",
+                  "        try {",
+                  "            pm.expect(err).to.equal(null);",
+                  "            pm.expect(res.json().cart_items[0].quantity).to.equal(99);",
+                  "            done();",
+                  "        } catch (e) { done(e); }",
+                  "    });",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"product_id\": \"{{product_id}}\",\n  \"quantity\": 99\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/carts/{{shared_cart_id}}/product/quantity",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "carts",
+                "{{shared_cart_id}}",
+                "product",
+                "quantity"
+              ]
+            },
+            "description": "**Limit:** 1 to 99 (from the source code). **Value:** 99.\n\n**Expected:** 200, and the new quantity is saved."
+          },
+          "response": []
+        },
+        {
+          "name": "BVA-04 Quantity 100 is rejected",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "// Own cart and product, so this request does not depend on another one.",
+                  "const base = pm.environment.get(\"base_url\");",
+                  "if (!pm.collectionVariables.get(\"shared_cart_id\")) {",
+                  "    pm.sendRequest(`${base}/products?page=2`, (e1, products) => {",
+                  "        const product = products.json().data.find((p) => p.name !== \"Thor Hammer\");",
+                  "        pm.collectionVariables.set(\"product_id\", product.id);",
+                  "        const json = { \"Content-Type\": \"application/json\", \"Accept\": \"application/json\" };",
+                  "        pm.sendRequest({ url: `${base}/carts`, method: \"POST\", header: json, body: { mode: \"raw\", raw: \"{}\" } }, (e2, cart) => {",
+                  "            const cartId = cart.json().id;",
+                  "            pm.collectionVariables.set(\"shared_cart_id\", cartId);",
+                  "            pm.sendRequest({",
+                  "                url: `${base}/carts/${cartId}`, method: \"POST\", header: json,",
+                  "                body: { mode: \"raw\", raw: JSON.stringify({ product_id: product.id, quantity: 2 }) }",
+                  "            }, (e3, res) => { if (e3 || res.code !== 200) { throw new Error(\"Cart setup failed\"); } });",
+                  "        });",
+                  "    });",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 422\", () => pm.response.to.have.status(422));",
+                  "const body = pm.response.json();",
+                  "",
+                  "pm.test(\"Error explains the limit\", () => pm.expect(body.errors.quantity[0]).to.include(\"must not be greater than 99\"));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"product_id\": \"{{product_id}}\",\n  \"quantity\": 100\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/carts/{{shared_cart_id}}/product/quantity",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "carts",
+                "{{shared_cart_id}}",
+                "product",
+                "quantity"
+              ]
+            },
+            "description": "**Limit:** 1 to 99 (from the source code). **Value:** 100.\n\n**Expected:** 422."
+          },
+          "response": []
+        },
+        {
+          "name": "BVA-05 First name of 40 characters is accepted",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "",
+                  "pm.test(\"Update reports success\", () => pm.expect(body.success).to.equal(true));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"first_name\": \"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/users/{{user_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users",
+                "{{user_id}}"
+              ]
+            },
+            "description": "**Limit:** 40 characters. **Value:** 40 characters.\n\n**Expected:** 200."
+          },
+          "response": []
+        },
+        {
+          "name": "BVA-06 First name of 41 characters is rejected",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 422\", () => pm.response.to.have.status(422));",
+                  "const body = pm.response.json();",
+                  "",
+                  "pm.test(\"Error explains the limit\", () => {",
+                  "    pm.expect(body.first_name[0]).to.include(\"must not be greater than 40 characters\");",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"first_name\": \"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/users/{{user_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users",
+                "{{user_id}}"
+              ]
+            },
+            "description": "**Limit:** 40 characters. **Value:** 41 characters.\n\n**Expected:** 422."
+          },
+          "response": []
+        },
+        {
+          "name": "BVA-07 Age 17 (18 tomorrow) is rejected",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "const date = new Date();",
+                  "date.setUTCFullYear(date.getUTCFullYear() - 18);",
+                  "date.setUTCDate(date.getUTCDate() + 1);",
+                  "pm.variables.set(\"boundary_dob\", date.toISOString().slice(0, 10));"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 422\", () => pm.response.to.have.status(422));",
+                  "const body = pm.response.json();",
+                  "",
+                  "pm.test(\"Date of birth is rejected\", () => pm.expect(body).to.have.property(\"dob\"));",
+                  "",
+                  "pm.test(\"No account is created\", () => pm.expect(body).to.not.have.property(\"id\"));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"dob\": \"{{boundary_dob}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/users/register",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users",
+                "register"
+              ]
+            },
+            "description": "**Purpose:** age limit. One day too young.\n\nOther fields are missing on purpose, so the status is always 422 and only the `dob` error matters."
+          },
+          "response": []
+        },
+        {
+          "name": "BVA-08 Age exactly 18 today is accepted",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "const date = new Date();",
+                  "date.setUTCFullYear(date.getUTCFullYear() - 18);",
+                  "date.setUTCDate(date.getUTCDate() + 0);",
+                  "pm.variables.set(\"boundary_dob\", date.toISOString().slice(0, 10));"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 422\", () => pm.response.to.have.status(422));",
+                  "const body = pm.response.json();",
+                  "",
+                  "pm.test(\"Date of birth is accepted\", () => pm.expect(body).to.not.have.property(\"dob\"));",
+                  "",
+                  "pm.test(\"No account is created\", () => pm.expect(body).to.not.have.property(\"id\"));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"dob\": \"{{boundary_dob}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/users/register",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users",
+                "register"
+              ]
+            },
+            "description": "**Purpose:** age limit. The documentation says \"between 18 and 75 years ago\" and the error message says \"Customer must be 18 years old\", so someone who turns 18 today should be valid.\n\n**Known API defect DEF-01:** the API rejects it, so this test is expected to fail until the API is fixed.\n\nOther fields are missing on purpose, so the status is always 422 and only the `dob` error matters."
+          },
+          "response": []
+        },
+        {
+          "name": "BVA-09 Age 76 is rejected",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "const date = new Date();",
+                  "date.setUTCFullYear(date.getUTCFullYear() - 76);",
+                  "date.setUTCDate(date.getUTCDate() + 0);",
+                  "pm.variables.set(\"boundary_dob\", date.toISOString().slice(0, 10));"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 422\", () => pm.response.to.have.status(422));",
+                  "const body = pm.response.json();",
+                  "",
+                  "pm.test(\"Date of birth is rejected\", () => pm.expect(body).to.have.property(\"dob\"));",
+                  "",
+                  "pm.test(\"No account is created\", () => pm.expect(body).to.not.have.property(\"id\"));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"dob\": \"{{boundary_dob}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/users/register",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users",
+                "register"
+              ]
+            },
+            "description": "**Purpose:** age limit. The documentation sets 75 as the upper limit, and the API has its own message for it.\n\n**Known API defect DEF-02:** the API accepts it, so this test is expected to fail until the API is fixed.\n\nOther fields are missing on purpose, so the status is always 422 and only the `dob` error matters."
+          },
+          "response": []
+        },
+        {
+          "name": "BVA-10 Password of 7 characters is rejected",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 422\", () => pm.response.to.have.status(422));",
+                  "const body = pm.response.json();",
+                  "",
+                  "pm.test(\"Only the length rule is reported\", () => {",
+                  "    pm.expect(body.password).to.deep.equal([\"The password field must be at least 8 characters.\"]);",
+                  "});",
+                  "",
+                  "pm.test(\"No account is created\", () => pm.expect(body).to.not.have.property(\"id\"));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"password\": \"Aa1!xyz\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/users/register",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users",
+                "register"
+              ]
+            },
+            "description": "**Limit:** at least 8 characters. **Value:** 7 characters that meet every other password rule.\n\nOther fields are missing on purpose, so the status is always 422 and only the `password` error matters."
+          },
+          "response": []
+        },
+        {
+          "name": "BVA-11 Password of 8 characters is accepted",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 422\", () => pm.response.to.have.status(422));",
+                  "const body = pm.response.json();",
+                  "",
+                  "pm.test(\"Password is accepted\", () => pm.expect(body).to.not.have.property(\"password\"));",
+                  "",
+                  "pm.test(\"No account is created\", () => pm.expect(body).to.not.have.property(\"id\"));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"password\": \"Zq7!xw9K\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/users/register",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users",
+                "register"
+              ]
+            },
+            "description": "**Limit:** at least 8 characters. **Value:** 8 characters that meet every other password rule.\n\nOther fields are missing on purpose, so the status is always 422 and only the `password` error matters."
+          },
+          "response": []
+        }
+      ],
+      "description": "First name (40 characters), password (8 characters) and age (18 to 75) limits come from the OpenAPI documentation. Cart quantity (1 to 99) is not in that documentation; it comes from the published source code. Registration checks leave out required fields on purpose, so no account is created."
+    },
+    {
+      "name": "Data Validation",
+      "item": [
+        {
+          "name": "VAL-01 Missing required fields are all reported",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 422\", () => pm.response.to.have.status(422));",
+                  "const body = pm.response.json();",
+                  "",
+                  "pm.test(\"Exactly the four required fields are reported\", () => {",
+                  "    pm.expect(body).to.have.all.keys(\"first_name\", \"last_name\", \"email\", \"password\");",
+                  "    Object.values(body).forEach((messages) => pm.expect(messages[0]).to.match(/field is required/));",
+                  "});",
+                  "",
+                  "pm.test(\"No account is created\", () => pm.expect(body).to.not.have.property(\"id\"));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/users/register",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users",
+                "register"
+              ]
+            },
+            "description": "**Expected:** 422 naming exactly the four required fields."
+          },
+          "response": []
+        },
+        {
+          "name": "VAL-02 Null values count as missing",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 422\", () => pm.response.to.have.status(422));",
+                  "const body = pm.response.json();",
+                  "",
+                  "pm.test(\"Each null field is reported as required\", () => {",
+                  "    [\"first_name\", \"last_name\", \"email\", \"password\"].forEach((field) => {",
+                  "        pm.expect(body[field], field).to.deep.equal([`The ${field.replace(\"_\", \" \")} field is required.`]);",
+                  "    });",
+                  "});",
+                  "",
+                  "pm.test(\"No account is created\", () => pm.expect(body).to.not.have.property(\"id\"));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"first_name\": null,\n  \"last_name\": null,\n  \"email\": null,\n  \"password\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/users/register",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users",
+                "register"
+              ]
+            },
+            "description": "**Expected:** 422; null is not accepted for a required field."
+          },
+          "response": []
+        },
+        {
+          "name": "VAL-03 Wrong data types are rejected",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 422\", () => pm.response.to.have.status(422));",
+                  "const body = pm.response.json();",
+                  "",
+                  "pm.test(\"Only the wrongly typed fields are reported\", () => {",
+                  "    pm.expect(body).to.have.all.keys(\"first_name\", \"last_name\");",
+                  "    pm.expect(body.first_name[0]).to.include(\"must be a string\");",
+                  "    pm.expect(body.last_name[0]).to.include(\"must be a string\");",
+                  "});",
+                  "",
+                  "pm.test(\"No account is created\", () => pm.expect(body).to.not.have.property(\"id\"));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"first_name\": 123,\n  \"last_name\": true,\n  \"email\": \"qa.types.{{$timestamp}}@example.com\",\n  \"password\": \"{{test_password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/users/register",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users",
+                "register"
+              ]
+            },
+            "description": "**Purpose:** a number and a boolean are sent where text is expected.\n\n**Expected:** 422 naming only those two fields."
+          },
+          "response": []
+        },
+        {
+          "name": "VAL-04 Weak password is rejected",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 422\", () => pm.response.to.have.status(422));",
+                  "const body = pm.response.json();",
+                  "",
+                  "pm.test(\"Each broken password rule is explained\", () => {",
+                  "    const text = body.password.join(\" \");",
+                  "    [\"at least 8 characters\", \"uppercase\", \"symbol\", \"number\"].forEach((rule) => pm.expect(text).to.include(rule));",
+                  "});",
+                  "",
+                  "pm.test(\"No account is created\", () => pm.expect(body).to.not.have.property(\"id\"));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"first_name\": \"Weak\",\n  \"last_name\": \"Password\",\n  \"email\": \"qa.weak.{{$timestamp}}@example.com\",\n  \"password\": \"weak\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/users/register",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users",
+                "register"
+              ]
+            },
+            "description": "**Expected:** 422 explaining every password rule that was broken."
+          },
+          "response": []
+        },
+        {
+          "name": "VAL-05 Invalid email format is rejected",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 422\", () => pm.response.to.have.status(422));",
+                  "const body = pm.response.json();",
+                  "",
+                  "pm.test(\"Email format is reported as invalid\", () => pm.expect(body).to.have.property(\"email\"));",
+                  "",
+                  "pm.test(\"No account is created\", () => pm.expect(body).to.not.have.property(\"id\"));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"first_name\": \"Bad\",\n  \"last_name\": \"Email\",\n  \"email\": \"not-an-email-{{$timestamp}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/users/register",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users",
+                "register"
+              ]
+            },
+            "description": "**Purpose:** the documentation declares `email` with format `email`.\n\n**Expected:** 422 with an `email` error. The password is missing on purpose, so no account is created.\n\n**Known API defect DEF-03:** the API reports no email error, so this test is expected to fail until the API is fixed."
+          },
+          "response": []
+        },
+        {
+          "name": "VAL-06 Unicode and emoji are saved unchanged",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 200\", () => pm.response.to.have.status(200));",
+                  "",
+                  "pm.test(\"Saved name is identical\", (done) => {",
+                  "    pm.sendRequest({",
+                  "        url: pm.variables.replaceIn(\"{{base_url}}/users/{{user_id}}\"),",
+                  "        header: { Accept: \"application/json\", Authorization: `Bearer ${pm.environment.get(\"access_token\")}` }",
+                  "    }, (err, res) => {",
+                  "        try {",
+                  "            pm.expect(err).to.equal(null);",
+                  "            pm.expect(res.json().first_name).to.equal(\"Zoë 测试 🚀\");",
+                  "            done();",
+                  "        } catch (e) { done(e); }",
+                  "    });",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"first_name\": \"Zoë 测试 🚀\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/users/{{user_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users",
+                "{{user_id}}"
+              ]
+            },
+            "description": "**Purpose:** edge case; accents, non-Latin letters and emoji survive a save.\n\n**Expected:** 200, then a GET returns the same text."
+          },
+          "response": []
+        },
+        {
+          "name": "VAL-07 Decimal quantity is rejected",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "// Own cart and product, so this request does not depend on another one.",
+                  "const base = pm.environment.get(\"base_url\");",
+                  "if (!pm.collectionVariables.get(\"shared_cart_id\")) {",
+                  "    pm.sendRequest(`${base}/products?page=2`, (e1, products) => {",
+                  "        const product = products.json().data.find((p) => p.name !== \"Thor Hammer\");",
+                  "        pm.collectionVariables.set(\"product_id\", product.id);",
+                  "        const json = { \"Content-Type\": \"application/json\", \"Accept\": \"application/json\" };",
+                  "        pm.sendRequest({ url: `${base}/carts`, method: \"POST\", header: json, body: { mode: \"raw\", raw: \"{}\" } }, (e2, cart) => {",
+                  "            const cartId = cart.json().id;",
+                  "            pm.collectionVariables.set(\"shared_cart_id\", cartId);",
+                  "            pm.sendRequest({",
+                  "                url: `${base}/carts/${cartId}`, method: \"POST\", header: json,",
+                  "                body: { mode: \"raw\", raw: JSON.stringify({ product_id: product.id, quantity: 2 }) }",
+                  "            }, (e3, res) => { if (e3 || res.code !== 200) { throw new Error(\"Cart setup failed\"); } });",
+                  "        });",
+                  "    });",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 422\", () => pm.response.to.have.status(422));",
+                  "const body = pm.response.json();",
+                  "",
+                  "pm.test(\"Only quantity is reported, as not an integer\", () => {",
+                  "    pm.expect(body.errors).to.deep.equal({ quantity: [\"The quantity field must be an integer.\"] });",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"product_id\": \"{{product_id}}\",\n  \"quantity\": 1.5\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/carts/{{shared_cart_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "carts",
+                "{{shared_cart_id}}"
+              ]
+            },
+            "description": "**Purpose:** `quantity` is documented as an integer.\n\n**Expected:** 422 that blames quantity only."
+          },
+          "response": []
+        }
+      ],
+      "description": "Required fields, null values, data types, formats and special characters. The registration requests are all invalid, so no account is created."
+    },
+    {
+      "name": "Error Handling",
+      "item": [
+        {
+          "name": "ERR-01 Unknown route returns a JSON 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 404\", () => pm.response.to.have.status(404));",
+                  "const body = pm.response.json();",
+                  "",
+                  "pm.test(\"Message says the resource was not found\", () => pm.expect(body).to.deep.equal({ message: \"Resource not found\" }));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/this-route-does-not-exist",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "this-route-does-not-exist"
+              ]
+            },
+            "description": "**Expected:** 404 with a JSON message."
+          },
+          "response": []
+        },
+        {
+          "name": "ERR-02 Unsupported method returns 405",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 405\", () => pm.response.to.have.status(405));",
+                  "const body = pm.response.json();",
+                  "",
+                  "pm.test(\"Message explains the method is not allowed\", () => {",
+                  "    pm.expect(body).to.deep.equal({ message: \"Method is not allowed for the requested route\" });",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/carts",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "carts"
+              ]
+            },
+            "description": "**Expected:** 405 with a JSON message."
+          },
+          "response": []
+        },
+        {
+          "name": "ERR-03 Malformed JSON does not crash the API",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"[OBSERVED] Status code is 422\", () => pm.response.to.have.status(422));",
+                  "const body = pm.response.json();",
+                  "",
+                  "pm.test(\"[OBSERVED] Body is treated as empty\", () => {",
+                  "    pm.expect(body).to.have.all.keys(\"first_name\", \"last_name\", \"email\", \"password\");",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"first_name\": \"Broken\", ",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/users/register",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users",
+                "register"
+              ]
+            },
+            "description": "**Purpose:** the body is cut off on purpose.\n\n**Observation:** the API treats unreadable JSON as an empty body and answers 422, where many APIs answer 400. Its documentation does not define this, so it is recorded as an observation, not a defect."
+          },
+          "response": []
+        }
+      ],
+      "description": "The API should fail cleanly, with JSON and no internal details."
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "exec": [
+          "// COLLECTION SETUP: gives every request a valid throwaway user and token, so",
+          "// folders and single requests can be run on their own, in any order.",
+          "// Nothing real is stored: the email and password are generated here.",
+          "const baseUrl = pm.environment.get(\"base_url\");",
+          "if (!baseUrl) {",
+          "    throw new Error(\"base_url is empty. Select QA_Environment and set base_url.\");",
+          "}",
+          "",
+          "const expiresAt = Number(pm.collectionVariables.get(\"token_expires_at\") || 0);",
+          "const sessionIsValid = pm.environment.get(\"access_token\") && Date.now() < expiresAt - 60000;",
+          "",
+          "if (!sessionIsValid) {",
+          "    const email = `qa.${Date.now()}.${Math.floor(Math.random() * 1e6)}@example.com`;",
+          "    const password = `Qa!${pm.variables.replaceIn(\"{{$randomUUID}}\")}Z9`;",
+          "    const post = (path, payload, next) => pm.sendRequest({",
+          "        url: baseUrl + path,",
+          "        method: \"POST\",",
+          "        header: { \"Content-Type\": \"application/json\", \"Accept\": \"application/json\" },",
+          "        body: { mode: \"raw\", raw: JSON.stringify(payload) }",
+          "    }, (err, res) => {",
+          "        if (err || res.code >= 400) {",
+          "            throw new Error(`Setup call ${path} failed: ${err || res.code + \" \" + res.text()}`);",
+          "        }",
+          "        next(res.json());",
+          "    });",
+          "",
+          "    post(\"/users/register\", {",
+          "        first_name: \"QA\", last_name: \"Tester\", dob: \"1990-01-01\", email, password,",
+          "        address: { street: \"Test Street 1\", city: \"Testville\", state: \"Test\", country: \"Testland\", postal_code: \"12345\" }",
+          "    }, (user) => {",
+          "        pm.environment.set(\"user_id\", user.id);",
+          "        pm.environment.set(\"test_email\", email);",
+          "        pm.environment.set(\"test_password\", password);",
+          "        post(\"/users/login\", { email, password }, (session) => {",
+          "            pm.environment.set(\"access_token\", session.access_token);",
+          "            pm.collectionVariables.set(\"token_expires_at\", Date.now() + session.expires_in * 1000);",
+          "            // Start each session with a fresh cart and second user.",
+          "            pm.collectionVariables.unset(\"shared_cart_id\");",
+          "            pm.collectionVariables.unset(\"other_user_id\");",
+          "        });",
+          "    });",
+          "}"
+        ],
+        "type": "text/javascript"
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "exec": [
+          "// SHARED ASSERTIONS: run after every request in the collection.",
+          "const limit = Number(pm.collectionVariables.get(\"max_response_time_ms\"));",
+          "pm.test(`Response time is under ${limit} ms`, () => {",
+          "    pm.expect(pm.response.responseTime).to.be.below(limit);",
+          "});",
+          "",
+          "if (pm.response.code === 204) {",
+          "    pm.test(\"204 response has no body\", () => pm.expect(pm.response.text()).to.equal(\"\"));",
+          "} else {",
+          "    pm.test(\"Content-Type header is JSON\", () => {",
+          "        pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/json\");",
+          "    });",
+          "}",
+          "",
+          "pm.test(\"Response does not leak a stack trace or SQL\", () => {",
+          "    pm.expect(pm.response.text()).to.not.match(/SQLSTATE|Stack trace|vendor\\/laravel|\"trace\":/i);",
+          "});"
+        ],
+        "type": "text/javascript"
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "max_response_time_ms",
+      "value": "3000"
+    },
+    {
+      "key": "invalid_token",
+      "value": "not-a-real-token"
+    },
+    {
+      "key": "token_expires_at",
+      "value": ""
+    },
+    {
+      "key": "other_user_id",
+      "value": ""
+    },
+    {
+      "key": "other_user_email",
+      "value": ""
+    },
+    {
+      "key": "cart_id",
+      "value": ""
+    },
+    {
+      "key": "product_id",
+      "value": ""
+    },
+    {
+      "key": "shared_cart_id",
+      "value": ""
+    }
+  ]
+}
