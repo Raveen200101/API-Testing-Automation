@@ -1,0 +1,14 @@
+{
+  "name": "qa-api-automation",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Postman API tests for the Toolshop practice API, with an HTML report",
+  "scripts": {
+    "test": "newman run collections/QA_API_Automation.postman_collection.json -e environments/QA_Environment.postman_environment.json",
+    "report": "node run-report.js"
+  },
+  "devDependencies": {
+    "newman": "^6.2.3",
+    "newman-reporter-htmlextra": "^1.23.1"
+  }
+}
